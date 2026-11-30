@@ -54,9 +54,19 @@ for %%f in (src\dot\*.cpp) do (
     call :build_one "%%f" ""
     if errorlevel 1 goto :fail
 )
+rem *_common.cpp la code dung chung (khong co main): build thanh .o
+if not exist build\matmul mkdir build\matmul
+set "COBJS="
+for %%f in (src\matmul\*_common.cpp) do (
+    echo [common] %%~nf
+    %CXX% %CXXFLAGS% -c %%f -o build\matmul\%%~nf.o || goto :fail
+    set "COBJS=!COBJS! build\matmul\%%~nf.o"
+)
 for %%f in (src\matmul\*.cpp) do (
-    call :build_one "%%f" "!KOBJS!"
-    if errorlevel 1 goto :fail
+    echo %%~nf| findstr /i "_common" >nul || (
+        call :build_one "%%f" "!COBJS! !KOBJS!"
+        if errorlevel 1 goto :fail
+    )
 )
 
 echo Build xong, chuong trinh nam trong bin\

@@ -7,7 +7,8 @@
 #   make clean
 #
 # Quy uoc ten file: *_mpi.cpp va *_hybrid.cpp duoc build kem MPI,
-# cac file con lai chi can g++ + OpenMP.
+# cac file con lai chi can g++ + OpenMP. *_common.cpp la code dung chung
+# (khong co main), duoc build thanh .o va link vao moi chuong trinh matmul.
 
 CXX       ?= g++
 CXXFLAGS  ?= -O2 -std=c++17 -Wall -Wextra
@@ -38,12 +39,14 @@ endif
 
 # ---- Danh sach chuong trinh -----------------------------------------------
 DOT_SRC    := $(wildcard src/dot/*.cpp)
-MATMUL_SRC := $(wildcard src/matmul/*.cpp)
+MATMUL_SRC := $(filter-out %_common.cpp,$(wildcard src/matmul/*.cpp))
+COMMON_SRC := $(wildcard src/matmul/*_common.cpp)
 KERNEL_SRC := $(wildcard src/kernels/*.cpp)
 
 DOT_PROGS    := $(patsubst src/dot/%.cpp,$(BIN)/%$(EXE),$(DOT_SRC))
 MATMUL_PROGS := $(patsubst src/matmul/%.cpp,$(BIN)/%$(EXE),$(MATMUL_SRC))
 KERNEL_OBJS  := $(patsubst src/kernels/%.cpp,$(OBJ)/kernels/%.o,$(KERNEL_SRC))
+COMMON_OBJS  := $(patsubst src/matmul/%.cpp,$(OBJ)/matmul/%.o,$(COMMON_SRC))
 
 HEADERS := $(wildcard include/*.h)
 
@@ -66,9 +69,13 @@ $(BIN)/%$(EXE): src/dot/%.cpp $(HEADERS)
 	@mkdir -p $(BIN)
 	$(call compile,$<,$@,)
 
-$(BIN)/%$(EXE): src/matmul/%.cpp $(KERNEL_OBJS) $(HEADERS)
+$(BIN)/%$(EXE): src/matmul/%.cpp $(COMMON_OBJS) $(KERNEL_OBJS) $(HEADERS)
 	@mkdir -p $(BIN)
-	$(call compile,$<,$@,$(KERNEL_OBJS))
+	$(call compile,$<,$@,$(COMMON_OBJS) $(KERNEL_OBJS))
+
+$(OBJ)/matmul/%.o: src/matmul/%.cpp src/matmul/%.h $(HEADERS)
+	@mkdir -p $(OBJ)/matmul
+	$(CXX) $(CXXFLAGS) $(OMPFLAGS) $(INC) -c $< -o $@
 
 # Kernel nhan khoi duoc build rieng voi co AVX2/FMA
 $(OBJ)/kernels/%.o: src/kernels/%.cpp $(HEADERS)
