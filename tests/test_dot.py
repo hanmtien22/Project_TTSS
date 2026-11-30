@@ -3,7 +3,7 @@
 Cach chay (sau khi build):  python tests/test_dot.py
 Gia tri khoi tao la boi cua 0.5 va 0.25 nen ket qua phai trung khop
 chinh xac, khong phu thuoc thu tu cong.
-Ban MPI chi duoc kiem tra khi tim thay mpiexec va bin/dot_mpi.
+Ban MPI/hybrid chi duoc kiem tra khi tim thay mpiexec va file chay.
 """
 import os
 import re
@@ -42,6 +42,9 @@ def main():
     has_mpi = mpiexec is not None and os.path.exists(exe("dot_mpi"))
     if not has_mpi:
         print("Bo qua dot_mpi: khong tim thay mpiexec hoac bin/dot_mpi")
+    has_hybrid = mpiexec is not None and os.path.exists(exe("dot_hybrid"))
+    # (so rank, so luong moi rank)
+    hybrid_configs = [(1, 1), (2, 2), (2, 4), (3, 3), (4, 2)]
 
     loi = 0
     # n le, n khong chia het so luong/so rank, n nho hon so luong/so rank
@@ -53,6 +56,11 @@ def main():
             cases += [(f"dot_mpi np={p}",
                        [mpiexec, "-n", str(p), exe("dot_mpi"), str(n)])
                       for p in counts]
+        if has_hybrid:
+            cases += [(f"dot_hybrid {p}x{t}",
+                       [mpiexec, "-n", str(p), exe("dot_hybrid"), str(n),
+                        str(t)])
+                      for p, t in hybrid_configs]
         for name, cmd in cases:
             got = result(cmd)
             ok = got == ref
