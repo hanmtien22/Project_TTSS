@@ -41,6 +41,69 @@ def summarize(df):
     return med.drop(columns="order").reset_index(drop=True)
 
 
+# Mau theo thu tu co dinh (xanh duong, cam) - da kiem tra phan biet duoc voi
+# nguoi mu mau. Chu va truc dung mau xam, khong dung mau cua duong.
+SERIES = {"omp": "#257de0", "mpi": "#f47230"}
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+
+
+def style(ax):
+    ax.set_facecolor("white")
+    ax.grid(True, color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(AXIS)
+    ax.tick_params(colors=INK2, labelsize=9)
+    ax.xaxis.label.set_color(INK2)
+    ax.yaxis.label.set_color(INK2)
+
+
+def plot_speedup(summary, n, path):
+    """Speedup theo so luong/so rank tai mot n, hai panel: chi tinh toan
+    va tinh ca truyen thong (cung truc y de so sanh)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    d = summary[summary["n"] == n]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
+    panels = [("speedup_comp", "Chỉ phần tính toán"),
+              ("speedup_comm", "Tính cả truyền thông")]
+    xmax = int(d["workers"].max())
+    for ax, (col, title) in zip(axes, panels):
+        style(ax)
+        ax.plot([1, xmax], [1, xmax], color=AXIS, linewidth=1.5,
+                linestyle="--", zorder=1)
+        ax.text(xmax, xmax, " lý tưởng", color=INK2, fontsize=8,
+                va="center", ha="left")
+        for v, color in SERIES.items():
+            s = d[d["variant"] == v].sort_values("workers")
+            if s.empty:
+                continue
+            ax.plot(s["workers"], s[col], color=color, linewidth=2,
+                    marker="o", markersize=7, markeredgecolor="white",
+                    markeredgewidth=1.5, label=v, zorder=3)
+            # Nhan truc tiep o diem cuoi (ten + gia tri)
+            last = s.iloc[-1]
+            ax.annotate(f"{v} {last[col]:.2f}x",
+                        (last["workers"], last[col]), xytext=(6, 0),
+                        textcoords="offset points", va="center",
+                        fontsize=9, color=INK)
+        ax.set_title(title, color=INK, fontsize=10, loc="left")
+        ax.set_xlabel("Số luồng (omp) / số rank (mpi)")
+        ax.set_xticks(sorted(d["workers"].unique()))
+        ax.set_xlim(0.5, xmax + 2.5)
+    axes[0].set_ylabel("Speedup so với seq")
+    axes[0].legend(frameon=False, fontsize=9, labelcolor=INK2, loc="upper left")
+    fig.suptitle(f"Tích vô hướng, n = {n:,}", color=INK, fontsize=11,
+                 x=0.06, ha="left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, facecolor="white")
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("csv")
@@ -55,6 +118,10 @@ def main():
         os.makedirs(args.out, exist_ok=True)
         path = os.path.join(args.out, "dot_summary.csv")
         summary.to_csv(path, index=False, float_format="%.6g")
+        print(f"Da ghi {path}", file=sys.stderr)
+        n = int(summary["n"].max())  # n lon nhat: it nhieu do do nhat
+        path = os.path.join(args.out, "dot_speedup.png")
+        plot_speedup(summary, n, path)
         print(f"Da ghi {path}", file=sys.stderr)
     return 0
 
