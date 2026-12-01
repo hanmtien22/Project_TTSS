@@ -104,6 +104,59 @@ def plot_speedup(summary, n, path):
     plt.close(fig)
 
 
+# Ba phan thoi gian, dung 3 mau dau cua bang mau (da kiem tra ca 3 cap)
+PARTS = [("init_s", "Khởi tạo", "#257de0"),
+         ("compute_s", "Tính toán", "#f47230"),
+         ("comm_s", "Truyền thông", "#00b894")]
+
+
+def label_of(row):
+    v, r, t = row["variant"], int(row["ranks"]), int(row["threads"])
+    if v == "seq":
+        return "seq"
+    if v == "omp":
+        return f"omp {t} luồng"
+    if v == "mpi":
+        return f"mpi {r} rank"
+    return f"hybrid {r}×{t}"
+
+
+def plot_breakdown(summary, n, path):
+    """Thanh ngang chong: thoi gian (trung vi) chia theo khoi tao, tinh
+    toan, truyen thong cho moi cau hinh tai mot n."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    d = summary[summary["n"] == n].reset_index(drop=True)
+    labels = [label_of(r) for _, r in d.iterrows()]
+    y = list(range(len(d)))[::-1]  # cau hinh dau tien o tren cung
+    fig, ax = plt.subplots(figsize=(8, 0.42 * len(d) + 1.4))
+    style(ax)
+    ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+    ax.grid(False, axis="y")
+    left = [0.0] * len(d)
+    for col, name, color in PARTS:
+        ax.barh(y, d[col], left=left, height=0.62, color=color,
+                edgecolor="white", linewidth=1.5, label=name)
+        left = [a + b for a, b in zip(left, d[col])]
+    # Ghi tong thoi gian o cuoi moi thanh
+    for yi, tot in zip(y, left):
+        ax.text(tot, yi, f" {tot:.3f} s", va="center", fontsize=8, color=INK2)
+    ax.set_yticks(y)
+    ax.set_yticklabels(labels, color=INK)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlim(0, max(left) * 1.15)
+    ax.set_xlabel("Thời gian (s), trung vị các lần chạy")
+    ax.legend(frameon=False, fontsize=9, labelcolor=INK2, ncol=3,
+              loc="lower left", bbox_to_anchor=(0, 1.0))
+    ax.set_title(f"Phân rã thời gian, n = {n:,}", color=INK, fontsize=11,
+                 loc="left", pad=24)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, facecolor="white")
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("csv")
@@ -122,6 +175,9 @@ def main():
         n = int(summary["n"].max())  # n lon nhat: it nhieu do do nhat
         path = os.path.join(args.out, "dot_speedup.png")
         plot_speedup(summary, n, path)
+        print(f"Da ghi {path}", file=sys.stderr)
+        path = os.path.join(args.out, "dot_breakdown.png")
+        plot_breakdown(summary, n, path)
         print(f"Da ghi {path}", file=sys.stderr)
     return 0
 
