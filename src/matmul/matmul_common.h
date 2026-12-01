@@ -4,34 +4,33 @@
 #include "kernels.h"
 #include "matrix_utils.h"
 
-#include <cstdint>
-#include <string>
+#include <stdint.h>
 
-enum class Variant {
-    Seq,
-    Omp,
-    Mpi,
-    Hybrid
+enum Variant {
+    SEQ,
+    OMP,
+    MPI_ONLY,
+    HYBRID
 };
 
-enum class Partition {
-    Rows,
-    Blocks
+enum Partition {
+    BY_ROWS,
+    BY_BLOCKS
 };
 
 struct Options {
     // n bằng 0 khi người dùng chưa nhập --n.
     int n = 0;
-    std::uint32_t seed = 42;
-    std::string input;
+    uint32_t seed = 42;
+    const char* input = "";
 
-    std::string kernel_name = "naive";
-    Kernel kernel = Kernel::Naive;
+    const char* kernel_name = "naive";
+    Kernel kernel = parse_kernel("naive");
     int tile = 64;
 
     int block = 64;
     int threads = 0;
-    Partition partition = Partition::Rows;
+    Partition partition = BY_ROWS;
 
     bool verify = false;
     bool print = false;

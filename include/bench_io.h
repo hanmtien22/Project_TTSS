@@ -6,10 +6,16 @@
 #include <limits>
 
 using BenchClock = std::chrono::steady_clock;
+using BenchTime = BenchClock::time_point;
 
-inline double elapsed(BenchClock::time_point start)
+inline BenchTime start_timer()
 {
-    return std::chrono::duration<double>(BenchClock::now() - start).count();
+    return BenchClock::now();
+}
+
+inline double elapsed(BenchTime start)
+{
+    return std::chrono::duration<double>(start_timer() - start).count();
 }
 
 struct BenchTimes {
