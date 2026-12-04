@@ -54,17 +54,29 @@ for %%f in (src\dot\*.cpp) do (
     call :build_one "%%f" ""
     if errorlevel 1 goto :fail
 )
-rem *_common.cpp la code dung chung (khong co main): build thanh .o
+rem Trong src\matmul, .cpp co .h cung ten la thu vien dung chung (khong co
+rem main): build thanh .o. Thu vien #include <mpi.h> (vd matmul_cannon) chi
+rem link vao ban mpi/hybrid. MATMUL_WITH_OPENMP bat nhanh OpenMP cua hybrid.
 if not exist build\matmul mkdir build\matmul
-set "COBJS="
-for %%f in (src\matmul\*_common.cpp) do (
-    echo [common] %%~nf
-    %CXX% %CXXFLAGS% -c %%f -o build\matmul\%%~nf.o || goto :fail
-    set "COBJS=!COBJS! build\matmul\%%~nf.o"
+set "SOBJS="
+set "MOBJS="
+for %%f in (src\matmul\*.cpp) do (
+    if exist "src\matmul\%%~nf.h" (
+        findstr /c:"<mpi.h>" "%%f" >nul
+        if errorlevel 1 (
+            echo [lib] %%~nf
+            %CXX% %CXXFLAGS% -DMATMUL_WITH_OPENMP -c %%f -o build\matmul\%%~nf.o || goto :fail
+            set "SOBJS=!SOBJS! build\matmul\%%~nf.o"
+        ) else if "!HAVE_MPI!"=="1" (
+            echo [lib mpi] %%~nf
+            %CXX% %CXXFLAGS% -DMATMUL_WITH_OPENMP -I"!MPI_INC!" -c %%f -o build\matmul\%%~nf.o || goto :fail
+            set "MOBJS=!MOBJS! build\matmul\%%~nf.o"
+        )
+    )
 )
 for %%f in (src\matmul\*.cpp) do (
-    echo %%~nf| findstr /i "_common" >nul || (
-        call :build_one "%%f" "!COBJS! !KOBJS!"
+    if not exist "src\matmul\%%~nf.h" (
+        call :build_one "%%f" "!SOBJS! !KOBJS!" "!MOBJS!"
         if errorlevel 1 goto :fail
     )
 )
@@ -72,7 +84,7 @@ for %%f in (src\matmul\*.cpp) do (
 echo Build xong, chuong trinh nam trong bin\
 exit /b 0
 
-rem :build_one <file nguon> <object kem theo>
+rem :build_one <file nguon> <object kem theo> <object chi cho ban MPI>
 :build_one
 set "NAME=%~n1"
 set "IS_MPI=0"
@@ -83,7 +95,7 @@ if "%IS_MPI%"=="1" (
         exit /b 0
     )
     echo [mpi] %NAME%
-    %CXX% %CXXFLAGS% -I"!MPI_INC!" %1 %~2 -o bin\%NAME%.exe -L"!MPI_LIB!" -lmsmpi
+    %CXX% %CXXFLAGS% -I"!MPI_INC!" %1 %~2 %~3 -o bin\%NAME%.exe -L"!MPI_LIB!" -lmsmpi
     exit /b !errorlevel!
 )
 echo [g++] %NAME%
