@@ -17,3 +17,7 @@
 - Đo kịch bản 4 từ bản tích hợp và đo lại 7 lượt mỗi cấu hình.
   Lưu hai đợt trong `results/matmul_s4.csv` và `results/matmul_s4_repeat.csv`.
   Bổ sung lệnh tái lập A2, Chương 3 và script tạo bảng, biểu đồ từ CSV.
+- Bàn giao code, hai đợt đo và báo cáo qua
+  [PR #9](https://github.com/hanmtien22/Project_TTSS/pull/9). Từ checkout sạch
+  trên Windows, đã kiểm SHA-256 của hai CSV kịch bản 4, build và chạy test A2,
+  rồi tái tạo 9 tệp bảng, hình và CSV tổng hợp từ dữ liệu gốc.

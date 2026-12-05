@@ -112,7 +112,11 @@
 - Kiểm chứng: Build trên Windows bằng cả hai công cụ, chạy test A2
   với bốn kernel và chạy bộ test tích vô hướng. Đã chạy lại 63 ca
   kiểm kernel từ `main`. Các bảng và hình tái tạo đúng từ CSV.
-- Commit liên quan: `5eb988d`, `067b8cb` trên nhánh bàn giao A2.
+- Bản sao của nhánh PR trên Windows cho thấy Git đổi dấu kết thúc dòng
+  trong CSV, làm khác SHA-256 dù các trường dữ liệu giữ nguyên. Bổ sung
+  quy tắc LF và xác minh lại SHA-256 cùng 9 tệp báo cáo từ checkout mới.
+- Minh chứng: [PR #9](https://github.com/hanmtien22/Project_TTSS/pull/9),
+  các commit `5eb988d`, `067b8cb`, `a57fa0f` trên nhánh bàn giao A2.
 
 ## Tuyên bố
 Nhóm chịu trách nhiệm về tính đúng đắn, bản quyền, số liệu thực nghiệm và mọi nội dung đã nộp.
