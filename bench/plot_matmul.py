@@ -93,7 +93,7 @@ def latex_table(out, name, heading, rows):
     body = [" & ".join(str(value) for value in row) + r" \\" for row in rows]
     lines = [r"\begin{tabular}{ll" + "r" * (len(heading) - 2) + "}",
              r"\toprule", header, r"\midrule", *body, r"\bottomrule", r"\end{tabular}"]
-    (out / f"{name}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / f"{name}.tex").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def write_tables(out, summaries):

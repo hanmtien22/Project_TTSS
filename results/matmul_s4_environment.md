@@ -15,12 +15,16 @@
   các thay đổi cục bộ của A2. Năm file điều phối và triển khai kernel
   tối ưu lấy từ `main`, gồm [kernel tiled của Ming](https://github.com/hanmtien22/Project_TTSS/pull/3)
   và [SIMD/tiled SIMD](https://github.com/hanmtien22/Project_TTSS/pull/5).
-  Dấu vân tay của nguồn A2 đã build là
+  Dấu vân tay theo byte của nguồn A2 trên máy đo là
   `526bbf1bc9643e0d4b6137c0285efd0b56fc60fdcace951711ff5a052967dc9a`.
-  Tính SHA-256 theo nội dung byte từng file dưới `include/`,
-  `src/kernels/` và `src/matmul/`. Ghép các dòng
-  `đường/dẫn<TAB>sha256` theo thứ tự đường dẫn, kết thúc mỗi dòng bằng
-  LF, rồi băm chuỗi UTF-8 thu được.
+  Để đối chiếu nguồn trên Windows hoặc Linux, dùng dấu vân tay chuẩn hóa
+  `ec36830344b5147ea152a595e29c00ac68b948262d9569bdfe6ee72abdf1d27f`.
+  Tập nguồn gồm ba header `include/bench_io.h`, `include/kernels.h`,
+  `include/matrix_utils.h` và các file `.cpp`, `.h` trực tiếp trong
+  `src/kernels/`, `src/matmul/`. Với dấu vân tay chuẩn hóa, đổi CRLF
+  thành LF và giữ đúng một LF ở cuối mỗi file trước khi băm. Với cả hai
+  cách, ghép các dòng `đường/dẫn<TAB>sha256<LF>` theo thứ tự đường dẫn
+  tương đối dùng dấu `/`, rồi tính SHA-256 của chuỗi UTF-8 thu được.
 
 ## Quy trình
 
@@ -41,6 +45,9 @@ Mỗi cấu hình chạy nóng một lần trước các lần đưa vào thốn
 Hai đợt được lưu riêng vì dùng chế độ affinity và cách kiểm khác nhau.
 Các bảng và hình mặc định dùng đợt đầu để giữ cách đặt affinity giống
 kịch bản 1 và 2. Chương 3 đối chiếu thêm với đợt đo lại.
+
+Git giữ đuôi dòng LF cho các CSV `matmul_*.csv` để mã băm dưới đây
+có thể kiểm tra trực tiếp sau khi checkout.
 
 | File | SHA-256 |
 |---|---|

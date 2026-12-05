@@ -1,3 +1,6 @@
 *.bat text eol=crlf
 *.sh text eol=lf
 Makefile text eol=lf
+results/matmul_*.csv text eol=lf
+report/generated/*.csv text eol=lf
+report/generated/*.tex text eol=lf
