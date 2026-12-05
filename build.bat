@@ -54,16 +54,16 @@ for %%f in (src\dot\*.cpp) do (
     call :build_one "%%f" ""
     if errorlevel 1 goto :fail
 )
-rem *_common.cpp la code dung chung (khong co main): build thanh .o
+rem Nhom ho tro matmul khong co main: build thanh .o
 if not exist build\matmul mkdir build\matmul
 set "COBJS="
-for %%f in (src\matmul\*_common.cpp) do (
+for %%f in (src\matmul\*_common.cpp src\matmul\matmul_parallel.cpp) do (
     echo [common] %%~nf
     %CXX% %CXXFLAGS% -c %%f -o build\matmul\%%~nf.o || goto :fail
     set "COBJS=!COBJS! build\matmul\%%~nf.o"
 )
 for %%f in (src\matmul\*.cpp) do (
-    echo %%~nf| findstr /i "_common" >nul || (
+    echo %%~nf| findstr /i "_common _parallel" >nul || (
         call :build_one "%%f" "!COBJS! !KOBJS!"
         if errorlevel 1 goto :fail
     )

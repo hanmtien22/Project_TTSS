@@ -7,8 +7,8 @@
 #   make clean
 #
 # Quy uoc ten file: *_mpi.cpp va *_hybrid.cpp duoc build kem MPI,
-# cac file con lai chi can g++ + OpenMP. *_common.cpp la code dung chung
-# (khong co main), duoc build thanh .o va link vao moi chuong trinh matmul.
+# cac file con lai chi can g++ + OpenMP. Nhom ho tro matmul khong co main,
+# duoc build thanh .o va link vao cac chuong trinh matmul.
 
 CXX       ?= g++
 CXXFLAGS  ?= -O2 -std=c++17 -Wall -Wextra
@@ -39,8 +39,8 @@ endif
 
 # ---- Danh sach chuong trinh -----------------------------------------------
 DOT_SRC    := $(wildcard src/dot/*.cpp)
-MATMUL_SRC := $(filter-out %_common.cpp,$(wildcard src/matmul/*.cpp))
-COMMON_SRC := $(wildcard src/matmul/*_common.cpp)
+COMMON_SRC := $(wildcard src/matmul/*_common.cpp) src/matmul/matmul_parallel.cpp
+MATMUL_SRC := $(filter-out $(COMMON_SRC),$(wildcard src/matmul/*.cpp))
 KERNEL_SRC := $(wildcard src/kernels/*.cpp)
 
 DOT_PROGS    := $(patsubst src/dot/%.cpp,$(BIN)/%$(EXE),$(DOT_SRC))
@@ -49,6 +49,7 @@ KERNEL_OBJS  := $(patsubst src/kernels/%.cpp,$(OBJ)/kernels/%.o,$(KERNEL_SRC))
 COMMON_OBJS  := $(patsubst src/matmul/%.cpp,$(OBJ)/matmul/%.o,$(COMMON_SRC))
 
 HEADERS := $(wildcard include/*.h)
+MATMUL_HEADERS := $(wildcard src/matmul/*.h)
 
 # $(call is_mpi,ten) -> khac rong neu ten chua _mpi hoac _hybrid
 is_mpi = $(or $(findstring _mpi,$1),$(findstring _hybrid,$1))
@@ -69,16 +70,16 @@ $(BIN)/%$(EXE): src/dot/%.cpp $(HEADERS)
 	@mkdir -p $(BIN)
 	$(call compile,$<,$@,)
 
-$(BIN)/%$(EXE): src/matmul/%.cpp $(COMMON_OBJS) $(KERNEL_OBJS) $(HEADERS)
+$(BIN)/%$(EXE): src/matmul/%.cpp $(COMMON_OBJS) $(KERNEL_OBJS) $(HEADERS) $(MATMUL_HEADERS)
 	@mkdir -p $(BIN)
 	$(call compile,$<,$@,$(COMMON_OBJS) $(KERNEL_OBJS))
 
-$(OBJ)/matmul/%.o: src/matmul/%.cpp src/matmul/%.h $(HEADERS)
+$(OBJ)/matmul/%.o: src/matmul/%.cpp $(HEADERS) $(MATMUL_HEADERS)
 	@mkdir -p $(OBJ)/matmul
 	$(CXX) $(CXXFLAGS) $(OMPFLAGS) $(INC) -c $< -o $@
 
 # Kernel nhan khoi duoc build rieng voi co AVX2/FMA
-$(OBJ)/kernels/%.o: src/kernels/%.cpp $(HEADERS)
+$(OBJ)/kernels/%.o: src/kernels/%.cpp $(HEADERS) src/kernels/kernels_internal.h
 	@mkdir -p $(OBJ)/kernels
 	$(CXX) $(CXXFLAGS) $(OMPFLAGS) $(SIMDFLAGS) $(INC) -c $< -o $@
 

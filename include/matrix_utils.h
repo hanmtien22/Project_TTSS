@@ -1,60 +1,67 @@
 #pragma once
 
-#include <algorithm>
 #include <cstddef>
 #include <limits>
-#include <stdexcept>
 #include <vector>
 
 using Matrix = std::vector<double>;
 
+// Tong so phan tu cua ma tran vuong n x n.
 inline std::size_t matrix_elements(int n)
 {
-    // Ming's kernel uses int offsets, and MPI uses int element counts.
-    if (n < 1 || n > std::numeric_limits<int>::max() / n) {
-        throw std::invalid_argument("matrix side exceeds the supported range");
-    }
     return static_cast<std::size_t>(n) * n;
 }
 
+// Kiem tra n co hop le de tao ma tran vuong n x n (khong tran kieu int).
+inline bool is_valid_matrix_size(int n)
+{
+    return n >= 1 && n <= std::numeric_limits<int>::max() / n;
+}
+
+// Chia lay tran cho so duong: ceil(n / d).
 inline int ceil_div(int n, int d)
 {
-    return n / d + (n % d != 0);
+    return (n + d - 1) / d;
 }
 
-inline void pack_block(const double* matrix, int n, int row, int col,
-                       double* block, int side)
+// Sao chep khoi vuong (block_size x block_size) tu vi tri (start_row, start_col).
+// Cac o nam ngoai ma tran n x n duoc dien bang 0.0.
+inline void pack_block(const double* matrix, int n, int start_row, int start_col,
+                       double* block, int block_size)
 {
-    const int rows = std::clamp(n - row, 0, side);
-    const int cols = std::clamp(n - col, 0, side);
-    if (rows < side || cols < side) {
-        std::fill_n(block, side * side, 0.0);
-    }
-    if (cols == 0) {
-        return;
-    }
-    for (int i = 0; i < rows; ++i) {
-        std::copy_n(matrix + (row + i) * n + col, cols, block + i * side);
-    }
-}
-
-inline void store_block(const double* block, int side, double* matrix, int n,
-                        int row, int col, bool add = false)
-{
-    if (row >= n || col >= n) {
-        return;
-    }
-    const int rows = std::min(side, n - row);
-    const int cols = std::min(side, n - col);
-    for (int i = 0; i < rows; ++i) {
-        const double* source = block + i * side;
-        double* dest = matrix + (row + i) * n + col;
-        if (add) {
-            for (int j = 0; j < cols; ++j) {
-                dest[j] += source[j];
+    for (int i = 0; i < block_size; i++) {
+        int r = start_row + i;
+        for (int j = 0; j < block_size; j++) {
+            int c = start_col + j;
+            if (r < n && c < n) {
+                block[i * block_size + j] = matrix[r * n + c];
+            } else {
+                block[i * block_size + j] = 0.0;
             }
-        } else {
-            std::copy_n(source, cols, dest);
+        }
+    }
+}
+
+// Ghi khoi vuong (block_size x block_size) vao ma tran n x n tai (start_row, start_col).
+// Cac o nam ngoai ma tran n x n duoc bo qua. Neu add = true thi cong don (+=).
+inline void store_block(const double* block, int block_size, double* matrix, int n,
+                        int start_row, int start_col, bool add = false)
+{
+    for (int i = 0; i < block_size; i++) {
+        int r = start_row + i;
+        if (r >= n) {
+            break;
+        }
+        for (int j = 0; j < block_size; j++) {
+            int c = start_col + j;
+            if (c >= n) {
+                break;
+            }
+            if (add) {
+                matrix[r * n + c] += block[i * block_size + j];
+            } else {
+                matrix[r * n + c] = block[i * block_size + j];
+            }
         }
     }
 }
