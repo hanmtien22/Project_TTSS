@@ -1,0 +1,298 @@
+\chapter{Nhân ma trận song song}
+\label{ch:matmul}
+
+Chương này trình bày bốn phiên bản tính \(C=AB\) với hai ma trận vuông
+\(A,B\in\mathbb{R}^{n\times n}\). Chương trình lưu phần tử kiểu
+\texttt{double} liên tục theo hàng. Cả bốn phiên bản gọi chung giao diện
+\texttt{block\_matmul\_add}, thực hiện \(C_b\gets C_b+A_bB_b\) trên các khối
+vuông lưu liên tục. Bản tuần tự dùng cạnh khối bằng \(n\). Các bản song song
+thay đổi cách cấp việc và đưa dữ liệu đến nơi tính.
+
+\section{Thiết kế PCAM}
+
+\paragraph{Phân rã (Partitioning).}
+Phân rã ma trận \(C\) thành các khối đầu ra rời nhau. Mỗi khối
+\(C_{ij}\) là tổng các tích \(A_{ik}B_{kj}\) theo \(k\). Một đơn vị thực thi
+cộng dồn tất cả các tích của khối mình sở hữu. OpenMP hỗ trợ hai đơn vị
+cấp việc gồm một hàng khối (\texttt{rows}) và một khối vuông
+(\texttt{blocks}).
+
+\paragraph{Giao tiếp (Communication).}
+Các luồng OpenMP đọc chung \(A,B\), dùng vùng nhớ tạm riêng để đóng gói
+các khối và chỉ ghi vào vùng \(C\) được cấp. Với MPI, rank 0 phát khối đầu
+vào, các rank trao đổi khối \(A\) và \(B\) giữa các lượt Cannon, rồi rank 0
+gom và ghép các khối \(C\).
+
+\paragraph{Gom nhóm (Agglomeration).}
+Ở chế độ \texttt{rows}, gom các khối cùng hàng thành một việc để giảm số
+đơn vị lập lịch. Chế độ \texttt{blocks} tạo nhiều việc hơn khi lưới có ít
+hàng khối. Với \(p=q^2\) rank MPI, cạnh một khối truyền là
+\(b=\lceil n/q\rceil\). Tham số \texttt{--block} điều khiển cạnh khối dùng
+để chia việc OpenMP. Tham số \texttt{--tile} điều khiển cạnh ô \(T\) bên
+trong kernel có tiling.
+
+\paragraph{Ánh xạ (Mapping).}
+OpenMP dùng \texttt{schedule(static,1)} để cấp dải hàng hoặc từng khối
+đầu ra lần lượt cho các luồng. Cannon ánh xạ khối \(C_{ij}\) đến
+\(\mathrm{rank}=iq+j\). Bản Hybrid giữ ánh xạ MPI này và tiếp tục chia
+\(C_{ij}\) thành các khối con cho OpenMP bên trong rank.
+
+\section{Triển khai}
+
+\subsection{Tuần tự và OpenMP}
+
+Bản tuần tự tạo \(C=0\) rồi gọi kernel đã chọn cho toàn bộ \(n\times n\).
+Trong bản OpenMP, mỗi việc giữ cố định tọa độ của một khối \(C\), rồi
+duyệt \(k\) theo bước bằng cạnh khối:
+\par\noindent\begin{minipage}{\linewidth}
+\begin{verbatim}
+for each assigned output block (i, j):
+    zero the thread's local C block
+    for each block index k:
+        pack A(i,k) and B(k,j), filling edge cells with zero
+        accumulate A(i,k) * B(k,j) into the local C block
+    add valid cells of the local block to C(i,j)
+\end{verbatim}
+\end{minipage}
+
+Mỗi luồng có việc sở hữu một bộ đệm cho từng khối \(A,B,C\). Hai luồng có thể đọc
+cùng một vùng đầu vào, còn các ô kết quả của hai việc khác nhau rời nhau.
+Vì thế phép ghi kết quả không cần khóa hay phép giảm toàn cục. OpenMP
+đồng bộ ở cuối vùng tính trước khi chương trình báo kết quả.
+
+\subsection{MPI Cannon và Hybrid}
+
+Chương trình từ chối \(p\) khi \(p\ne q^2\). Rank 0 đóng gói \(A,B\)
+với các ô ngoài miền gốc bằng 0. Cạnh logic sau đệm là \(n'=qb\).
+Thuật toán trên rank \((i,j)\) thực hiện các bước sau.
+\begin{enumerate}
+  \item Nhận \(A_{ij}\), \(B_{ij}\) qua hai lần \texttt{MPI\_Scatter}.
+  Dịch \(A\) sang trái \(i\) vị trí và \(B\) lên trên \(j\) vị trí theo
+  vòng. Sau căn chỉnh, rank giữ \(A_{ik}\), \(B_{kj}\) với
+  \(k=(i+j)\bmod q\).
+  \item Nhân hai khối đang giữ và cộng vào khối \(C_{ij}\). Giữa hai lượt
+  nhân, dịch \(A\) trái một vị trí và \(B\) lên một vị trí, dùng
+  \texttt{MPI\_Sendrecv\_replace}. Ở lượt \(s\),
+  \(k=(i+j+s)\bmod q\), nên \(q\) lượt duyệt đủ các chỉ số \(k\) đúng một lần.
+  \item Sau lượt nhân cuối, \texttt{MPI\_Gather} đưa các khối \(C\) về
+  rank 0. Hàm ghép chỉ ghi các ô thuộc \(n\times n\), loại phần đệm.
+\end{enumerate}
+Bản MPI sử dụng một luồng tính trong mỗi rank. Bản Hybrid gọi cùng
+đường xử lý Cannon, nhưng tính mỗi tích khối bằng phân hoạch
+\texttt{blocks} của OpenMP. Cạnh khối con không vượt quá
+\(\min(\texttt{block},\lceil b/t\rceil)\) với \(t\) là số luồng yêu cầu
+sau khi áp dụng giới hạn luồng của runtime. Chương trình yêu cầu
+\texttt{MPI\_THREAD\_FUNNELED} và chỉ luồng khởi tạo gọi MPI. Rank 0 còn
+giữ ma trận gốc và các bộ đệm phân phát, thu kết quả.
+
+\section{Kiểm tra kết quả}
+
+Với dữ liệu mẫu, \(A=\bigl[\begin{smallmatrix}1&2\\3&4\end{smallmatrix}\bigr]\)
+và \(B=\bigl[\begin{smallmatrix}5&6\\7&8\end{smallmatrix}\bigr]\) cho
+\(C=\bigl[\begin{smallmatrix}19&22\\43&50\end{smallmatrix}\bigr]\), tổng
+kiểm bằng \(134\). Test tự động đọc và so từng ô của \(C\). Các ca OpenMP
+đổi số luồng \(1,2,4\), cách phân hoạch, và kích thước lẻ. Các ca MPI
+gồm lưới có \(1,4,9\) rank và yêu cầu \(p=2\) bị từ chối. Ví dụ \(n=5\),
+\(p=4\) dùng ma trận logic \(6\times6\), sau đó trả kết quả \(5\times5\).
+Hai ca lớn \(n=1000\) kiểm cả trường hợp chia hết ở \(p=4\) và trường hợp
+đệm lên \(1002\) ở \(p=9\). Hybrid chạy với \(4\times1\) và \(4\times2\).
+Test riêng cho phép đóng gói kiểm thứ tự các khối của ma trận \(4\times4\)
+và đối chiếu từng ô sau khi đệm rồi ghép ma trận \(5\times5\).
+
+Chế độ \texttt{--verify} lấy bản tuần tự \texttt{naive} làm chuẩn.
+Gọi \(C^*\) là kết quả chuẩn và \(\sigma(C)=\sum_{ij}C_{ij}\). Tiêu chí
+là \(\max_{ij}|C_{ij}-C^*_{ij}|<10^{-9}n\) và
+\[
+ \frac{|\sigma(C)-\sigma(C^*)|}{|\sigma(C^*)|}<10^{-12}
+ \quad \text{khi }\sigma(C^*)\ne 0.
+\]
+Khi tổng kiểm chuẩn bằng 0, dùng ngưỡng tuyệt đối \(10^{-12}\).
+Bộ test chạy với cả bốn kernel \texttt{naive}, \texttt{tiled},
+\texttt{simd}, \texttt{tiled\_simd}. Đợt đầu của kịch bản 4 lưu sai số
+từng lần chạy. Đợt đo lại lưu sai số của lượt làm nóng và đối chiếu
+checksum của từng lượt đo với lượt đã kiểm.
+
+\section{Phương pháp đo}
+
+Các kịch bản dùng CPU Intel Core i5-1235U, 10 lõi vật lý (2 P, 8 E), 12
+bộ xử lý logic, RAM hệ điều hành thấy khoảng \(7.7\) GiB và Windows 11.
+Cấu hình lớn nhất \(n=2048\) cần \(32\) MiB cho một ma trận \texttt{double}.
+Kích thước này chạy được với cả bốn phiên bản trên máy đo. Hai đợt đo có
+hồ sơ riêng trong thư mục \texttt{results}. Tất cả cấu hình dùng seed
+\(42\) và \(T=64\). OpenMP và Hybrid yêu cầu cạnh khối tính là \(64\).
+
+Dùng \texttt{total\_s} để so tốc độ toàn chương trình. Vùng đo bao gồm
+chuẩn bị hoặc đọc đầu vào, đóng gói, nhân, giao tiếp MPI và ghép \(C\)
+khi có. Phép kiểm, tính tổng kiểm và ghi CSV nằm sau vùng đo. Với MPI,
+bắt đầu đo sau \texttt{MPI\_Barrier}; mỗi cột thời gian lấy cực đại theo
+rank riêng. Vì các cực đại có thể thuộc các rank khác nhau, cộng
+\texttt{init\_s}, \texttt{compute\_s}, \texttt{comm\_s} và \texttt{io\_s}
+không nhất thiết cho \texttt{total\_s}. Phần tính của OpenMP và Hybrid
+có cả chi phí đóng gói khối và tổ chức luồng.
+
+Mỗi cấu hình có ít nhất 5 bản ghi. Báo cáo trung vị thời gian tổng
+\(\widetilde{T}\), trung bình và độ lệch chuẩn mẫu (ĐLC). Các chỉ số là
+\[
+S=\frac{\widetilde{T}_{\mathrm{seq}}}{\widetilde{T}},\qquad
+E=\frac{S}{P},\qquad
+G=\frac{2n^3}{10^9\widetilde{T}}.
+\]
+\(P\) lần lượt là số luồng OpenMP, số rank MPI và tích số rank với số
+luồng mỗi rank ở Hybrid. \(P\) đếm đơn vị thực thi, còn số lõi vật lý
+là thuộc tính của máy đo. \(G\) là GFLOP/s hữu ích và dùng \(n\) gốc.
+Kịch bản 4 tính \(S\) và \(E\) theo cả mốc tuần tự \texttt{naive} lẫn
+mốc tuần tự nhanh nhất ở cùng \(n\).
+
+\section{Kết quả và phân tích}
+
+\subsection{Kịch bản 1: thay đổi kích thước}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Thời gian, speedup và hiệu suất theo kích thước với
+    \texttt{naive}. Dữ liệu \texttt{matmul\_s1.csv}.}
+  \label{tab:matmul-s1}
+  \input{report/generated/matmul_s1}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{report/generated/matmul_s1.png}
+  \caption{Thời gian tổng và speedup của kịch bản 1.}
+  \label{fig:matmul-s1}
+\end{figure}
+
+Ở \(n=256\), tốc độ của các bản song song gần mốc tuần tự và Hybrid
+có speedup dưới \(1\). Với MPI 4 rank, tỷ lệ trung vị giao tiếp trên
+trung vị tính ở kích thước này xấp xỉ \(1.47\), cho thấy lượng việc
+tính nhỏ so với chi phí trao đổi. Ở \(n=2048\), OpenMP 4 luồng đạt
+\(4.78\) lần và Hybrid \(4\times2\) đạt \(5.50\) lần. MPI 4 rank đạt
+\(1.22\) lần ở cùng kích thước. MPI gọi kernel \texttt{naive} trên khối
+\(1024\times1024\), còn Hybrid tính trên các khối con. Khác biệt về kích
+thước khối và số luồng làm cho phép so sánh này bao gồm cả tổ chức tính
+cục bộ. Dữ liệu thời gian chưa đo riêng cache miss.
+
+\subsection{Kịch bản 2: thay đổi số đơn vị thực thi}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{Thay đổi số luồng OpenMP, với MPI 4 rank để đối chiếu ở
+    \(n=1024\). Dữ liệu \texttt{matmul\_s2.csv}.}
+  \label{tab:matmul-s2}
+  \input{report/generated/matmul_s2}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{report/generated/matmul_s2.png}
+  \caption{Speedup và hiệu suất với \texttt{naive} ở \(n=1024\).}
+  \label{fig:matmul-s2}
+\end{figure}
+
+OpenMP tăng speedup từ \(2.92\) lên \(3.78\) khi tăng từ 4 lên 8 luồng,
+còn hiệu suất giảm từ \(0.73\) xuống \(0.47\). Ngay cả bản OpenMP một
+luồng cũng có thể nhanh hơn bản tuần tự do tổ chức dữ liệu theo khối.
+Vì vậy, speedup so với tuần tự bao gồm cả ảnh hưởng của cách phân khối.
+Ở cùng 4 đơn vị thực thi, MPI có thêm các thao tác phát, xoay và gom;
+tỷ lệ trung vị giao tiếp trên trung vị tính là khoảng \(0.46\) ở kịch
+bản này.
+
+\subsection{Đối chiếu hai phân hoạch OpenMP}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{OpenMP 4 luồng, cùng kernel, seed và cạnh khối.
+    Dữ liệu \texttt{matmul\_partition.csv}.}
+  \label{tab:matmul-partition}
+  \input{report/generated/matmul_partition}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=.8\linewidth]{report/generated/matmul_partition.png}
+  \caption{Trung vị thời gian của \texttt{rows} và \texttt{blocks}.}
+  \label{fig:matmul-partition}
+\end{figure}
+
+\begin{samepage}
+\texttt{rows} cho phép một luồng xử lý liên tiếp các khối trên cùng
+hàng và có thể tận dụng lại dữ liệu của hàng khối \(A\). Khi số hàng
+khối ít hoặc không chia hết cho số luồng, \texttt{blocks} có thêm đơn
+vị lập lịch để chia việc đều hơn. Với các kích thước đã đo, số hàng
+khối là \(4,8,16\), đều chia hết cho 4 luồng. \texttt{rows} có trung vị
+thấp hơn ở \(n=256\), còn hai cách gần nhau hơn tại \(n=512,1024\).
+Phép đo này chưa kiểm tra trực tiếp lợi ích cân bằng tải khi số hàng
+khối không chia hết.
+Độ lệch chuẩn mẫu của \texttt{rows} ở \(n=1024\) bằng khoảng \(16\%\)
+trung bình, cao hơn chênh lệch trung vị của hai cách. Vì thế chưa thể
+xếp hạng ổn định hai cách ở kích thước này.
+
+\end{samepage}
+
+\subsection{Kịch bản 4: ảnh hưởng của kernel cục bộ}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \caption{So sánh \texttt{naive} và \texttt{tiled\_simd}.
+    Các mốc speedup dùng bản tuần tự cùng \(n\). Dữ liệu
+    \texttt{matmul\_s4.csv}.}
+  \label{tab:matmul-s4}
+  \input{report/generated/matmul_s4}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{report/generated/matmul_s4.png}
+  \caption{GFLOP/s toàn chương trình theo kernel và cấu hình chạy.}
+  \label{fig:matmul-s4}
+\end{figure}
+
+Bảng~\ref{tab:matmul-s4} dùng hai baseline vì thay đổi kernel có thể
+tăng hiệu năng ngay ở một luồng. Mốc tuần tự nhanh nhất cho thấy lợi
+ích song song sau khi đã tính đến mức cải thiện của kernel tuần tự.
+Kích thước khối MPI, số rank, số luồng, seed và tile được giữ cố định
+trong mỗi cặp so sánh. Chênh lệch GFLOP/s vì vậy phản ánh hiệu ứng của
+thay kernel trong cấu hình đó, kể cả việc tỷ trọng thời gian giao
+tiếp thay đổi khi thời gian tính giảm.
+Với OpenMP và Hybrid ở các cấu hình đã đo, khối con có cạnh \(64\),
+bằng \(T\). Vì thế một phép nhân khối con dùng một ô tiling. Để tách
+riêng đóng góp của tiling và SIMD cần đối chiếu thêm các kernel
+\texttt{tiled} và \texttt{simd} trong phép đo kernel riêng.
+
+Ở đợt đầu, \texttt{tiled\_simd} giảm trung vị thời gian ở 11 trong 12
+cặp cùng cấu hình. Ở \(n=1024\), tỷ lệ trung vị giao tiếp trên trung
+vị tính của MPI 4 rank tăng từ \(0.37\) lên \(0.81\) khi đổi kernel.
+Đợt đo lại cho tỷ lệ tương ứng là \(0.35\) và \(0.75\). Cả hai đợt đều
+cho thấy giao tiếp trở nên đáng kể hơn so với lượng thời gian tính
+sau khi tối ưu kernel.
+
+Đợt đầu có 8 trong 24 cấu hình với độ lệch chuẩn vượt \(10\%\) trung
+bình. Đo lại 7 lần với \texttt{OMP\_PROC\_BIND=close} vẫn có 18 cấu hình
+vượt ngưỡng. Bảng và hình dùng đợt đầu để giữ chế độ affinity mặc định
+như kịch bản 1 và 2. Đợt đo lại cho trung vị thấp hơn với
+\texttt{tiled\_simd} trong cả 12 cặp, nhưng thứ hạng các phương án thay
+đổi. Chẳng hạn ở \(n=2048\) với \texttt{tiled\_simd}, Hybrid \(4\times2\)
+đạt \(8.78\) GFLOP/s và đứng đầu đợt đầu, còn OpenMP 4 luồng đạt
+\(14.73\) GFLOP/s và đứng đầu đợt đo lại. Với OpenMP ở đợt đo lại,
+speedup \(13.39\) lần theo tuần tự \texttt{naive} giảm còn \(3.06\) lần
+khi dùng tuần tự \texttt{tiled\_simd} làm mốc. Do khác biệt giữa hai đợt,
+kết luận chắc hơn là kernel tối ưu thường giảm thời gian, còn thứ
+hạng giữa các phiên bản phụ thuộc vào điều kiện đo.
+
+\section{Giới hạn}
+
+Các lần đo thực hiện trên một máy. Đợt đo lại kịch bản 4 thay đổi cách
+gắn luồng OpenMP và bỏ kiểm từng ô khỏi các lượt đo sau khi đã kiểm
+lượt làm nóng. Vì hai thay đổi diễn ra cùng lúc, kết quả chưa tách
+riêng ảnh hưởng của affinity. Kết quả MPI bao gồm chi phí trên cùng máy và chưa thể
+suy rộng sang cụm nhiều máy. Rank 0 giữ toàn bộ đầu vào và thực hiện
+ghép đầu ra. Chương trình dùng các lời gọi giao tiếp chặn giữa các
+lượt Cannon. Một phần thời gian trong \texttt{comm\_s} có thể là thời
+gian chờ các rank khác. Việc phân tích tiếp cần đo trên máy và cấu
+hình đích, đồng thời giữ riêng hai phạm vi thời gian tính và toàn
+chương trình.
