@@ -8,10 +8,15 @@
 
 using Matrix = std::vector<double>;
 
+inline bool is_valid_matrix_size(int n)
+{
+    return n >= 1 && n <= std::numeric_limits<int>::max() / n;
+}
+
 inline std::size_t matrix_elements(int n)
 {
     // Ming's kernel uses int offsets, and MPI uses int element counts.
-    if (n < 1 || n > std::numeric_limits<int>::max() / n) {
+    if (!is_valid_matrix_size(n)) {
         throw std::invalid_argument("matrix side exceeds the supported range");
     }
     return static_cast<std::size_t>(n) * n;

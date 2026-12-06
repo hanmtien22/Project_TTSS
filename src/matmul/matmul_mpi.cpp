@@ -2,6 +2,6 @@
 
 int main(int argc, char** argv)
 {
-    // Mỗi tiến trình MPI tự nhân các khối được giao.
+    // Mỗi tiến trình nhận các khối A, B rồi tự tính khối C của mình.
     return run_cannon(argc, argv, MPI_ONLY);
 }

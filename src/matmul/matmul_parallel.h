@@ -2,10 +2,10 @@
 
 #include "matmul_common.h"
 
-// Lấy số thread được yêu cầu, trong giới hạn mà OpenMP cho phép.
-int thread_count(const Options& options);
+// Tính số luồng yêu cầu dựa vào --threads và giới hạn của OpenMP.
+int thread_count(const Options &options);
 
-// Tính C += A * B với A, B và C có kích thước n x n.
-// block_size là cạnh một khối con. Hàm trả về số thread đã chạy.
-int add_parallel_product(const double* a, const double* b, double* c, int n,
-                         int block_size, const Options& options, Partition partition);
+// Chia C thành các khối cạnh block_size và dùng OpenMP để cộng A * B vào C.
+// A, B, C đều có n hàng và n cột. Hàm trả về số luồng thực tế.
+int add_parallel_product(const Matrix &a, const Matrix &b, Matrix &c, int n,
+                         int block_size, const Options &options, Partition partition);

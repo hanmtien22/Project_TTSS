@@ -2,6 +2,6 @@
 
 int main(int argc, char** argv)
 {
-    // Mỗi tiến trình MPI dùng OpenMP để chia phép nhân khối cho các thread.
+    // MPI trao đổi khối giữa các tiến trình. OpenMP chia phép nhân trong mỗi tiến trình.
     return run_cannon(argc, argv, HYBRID);
 }
