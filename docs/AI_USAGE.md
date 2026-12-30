@@ -106,6 +106,58 @@
 - Kiểm chứng: Chạy `python tests/test_matmul.py --bin-dir bin --mpi` với các tệp thực thi có sẵn trong `bin`. Kết quả: `OK: seq, omp, mpi, hybrid (naive)`.
 - Commit/issue liên quan: 7a006bf
 
+### 9
+
+- Thời gian: 16-17/11/2026, 30/11/2026, 04/12/2026
+- Người sử dụng: Nguyễn Hải Long
+- Công cụ/mô hình: Claude (Claude Code)
+- Mục đích: Dựng hạ tầng build cho repo và quy ước làm việc nhóm
+- Prompt hoặc tóm tắt prompt: "Tạo Makefile và build.bat build được cả bản OpenMP lẫn MS-MPI trên Windows"; "Viết CONTRIBUTING.md theo quy ước branch, commit, PR trong kế hoạch nhóm"; "Build trên main đang lỗi, sửa giúp"
+- Kết quả: Makefile, build.bat, .gitignore, CONTRIBUTING.md; sửa build để matmul_common.cpp, matmul_cannon.cpp, matmul_parallel.cpp được biên dịch thành thư viện, bật -DMATMUL_WITH_OPENMP cho bản hybrid
+- Phần đã sử dụng: Code do Claude viết, dùng gần như nguyên vẹn
+- Chỉnh sửa của nhóm: Long chọn đầu việc theo kế hoạch, đưa yêu cầu (MSYS2 + MS-MPI, link -lmsmpi), quyết định chia nhỏ commit; phát hiện bản hybrid chỉ chạy 1 luồng khi thiếu cờ OpenMP
+- Kiểm chứng: `mingw32-make all` và `build.bat` build đủ các bản; `python tests/test_matmul.py --bin-dir bin --mpi` đều OK
+- Commit/issue liên quan: fab02c9, 748fae2, f8318b1, b4e7267, 60de2fb, 8d24f73
+
+### 10
+
+- Thời gian: 18-20/11/2026, 30/11/2026
+- Người sử dụng: Nguyễn Hải Long
+- Công cụ/mô hình: Claude (Claude Code)
+- Mục đích: Viết bản tuần tự và OpenMP của tích vô hướng, kèm kiểm thử
+- Prompt hoặc tóm tắt prompt: "Viết dot_seq đọc n, khởi tạo vectơ, đo thời gian phần tính"; "Viết dot_omp dùng reduction, in CSV theo bench_io.h"; "Viết test so dot_omp với dot_seq"
+- Kết quả: src/dot/dot_seq.cpp, src/dot/dot_omp.cpp, include/dot_common.h, tests/test_dot.py
+- Phần đã sử dụng: Code do Claude viết; Long đọc hiểu và chạy thử từng bước
+- Chỉnh sửa của nhóm: Long yêu cầu đo bằng chrono vì omp_get_wtime trên MinGW chỉ chính xác khoảng 1 ms; dữ liệu khởi tạo chọn sao cho tổng tính ra chính xác để so kết quả tuyệt đối
+- Kiểm chứng: Kết quả dot_omp khớp tuyệt đối với dot_seq ở nhiều n và số luồng
+- Commit/issue liên quan: 5be3798, 5dbfe7c, 4b2eae2, d439535, f03fcde, 4bcddda, df710c4, 2011319
+
+### 11
+
+- Thời gian: 01/12/2026
+- Người sử dụng: Nguyễn Hải Long
+- Công cụ/mô hình: Claude (Claude Code)
+- Mục đích: Viết bản MPI và Hybrid của tích vô hướng
+- Prompt hoặc tóm tắt prompt: "Viết dot_mpi chia dữ liệu bằng Scatterv, cộng bằng Reduce, đo riêng thời gian gửi"; "Viết dot_hybrid kết hợp MPI và OpenMP"
+- Kết quả: src/dot/dot_mpi.cpp, src/dot/dot_hybrid.cpp; mở rộng tests/test_dot.py cho MPI và hybrid
+- Phần đã sử dụng: Code do Claude viết
+- Chỉnh sửa của nhóm: Thêm MPI_Barrier sau bước khởi tạo để thời gian chờ không bị tính vào thời gian gửi; Long quyết định thứ tự commit (khung, chia dữ liệu, test, hybrid)
+- Kiểm chứng: `python tests/test_dot.py` 90/90 trường hợp đúng, với 1-8 tiến trình
+- Commit/issue liên quan: 2bf9f2c, a7104b8, cbc1368, 9c0d834
+
+### 12
+
+- Thời gian: 01/12/2026
+- Người sử dụng: Nguyễn Hải Long
+- Công cụ/mô hình: Claude (Claude Code)
+- Mục đích: Tự động chạy đo và vẽ biểu đồ
+- Prompt hoặc tóm tắt prompt: "Viết run_all.py chạy các bản dot, gộp CSV"; "Viết plot.py tính trung vị, speedup và vẽ biểu đồ phân rã thời gian"
+- Kết quả: bench/run_all.py, bench/plot.py (biểu đồ speedup và biểu đồ thời gian từng phần)
+- Phần đã sử dụng: Code do Claude viết
+- Chỉnh sửa của nhóm: Long chọn nhãn tiếng Việt, tách speedup "chỉ phần tính" và "tính cả thời gian gửi"
+- Kiểm chứng: Số liệu do tự đo trên máy Ryzen 7 7840HS; đối chiếu trung vị trong biểu đồ với CSV gốc. Điểm chưa giải thích được (MPI phần tính nhanh 7,1 lần, OpenMP 2,6 lần ở 8 nhân) được ghi lại, không sửa số
+- Commit/issue liên quan: 97f3ed6, 25d374b, 24e23f9, 1a5a6d0
+
 ## Tuyên bố
 
 Nhóm chịu trách nhiệm về tính đúng đắn, bản quyền, số liệu thực nghiệm và mọi nội dung đã nộp.
